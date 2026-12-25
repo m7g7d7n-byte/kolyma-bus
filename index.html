@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Колыма.Рейс — автобусы и маршрутки</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --card: #17202a;
+      --border: #263445;
+      --text: #eef3f7;
+      --muted: #93a4b7;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px 14px 40px;
+    }
+    .wrap { max-width: 640px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    h1 { font-size: 20px; margin: 0; }
+    .clock { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; font-size: 14px; }
+    .controls { display: grid; gap: 10px; margin-bottom: 14px; }
+    input[type="search"] {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 16px;
+    }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+    .badge {
+      background: var(--accent);
+      color: #08121a;
+      font-weight: 800;
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    .kind { font-size: 12px; color: var(--muted); }
+    .title { font-size: 16px; font-weight: 700; }
+    .stops { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+    .next { font-size: 14px; color: var(--ok); font-weight: 600; margin-bottom: 10px; }
+    .times { display: flex; flex-wrap: wrap; gap: 6px; }
+    .time {
+      font-variant-numeric: tabular-nums;
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: #101720;
+      border: 1px solid var(--border);
+      font-size: 14px;
+    }
+    .time.past { opacity: 0.38; }
+    .time.upcoming { border-color: var(--ok); color: var(--ok); font-weight: 700; }
+    .note { font-size: 12px; color: var(--muted); margin-top: 14px; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Колыма.Рейс</h1>
+      <div class="clock" id="clock">--:--</div>
+    </header>
+    <div class="row" id="scopeTabs" style="margin-bottom:10px"><button data-scope="region" class="active">Область (3)</button><button data-scope="city">По городу (3)</button></div><div class="controls">
+      <input type="search" id="search" placeholder="Номер или посёлок: Ола, 105, Сокол, Палатка...">
+      <div class="row" id="dayTabs">
+        <button data-day="weekday">Будни</button>
+        <button data-day="saturday">Суббота</button>
+        <button data-day="sunday">Воскресенье</button>
+      </div>
+      <div class="row" id="dirTabs">
+        <button data-dir="from_city" class="active">Из Магадана</button>
+        <button data-dir="to_city">В Магадан</button>
+      </div>
+    </div>
+    <div id="list"></div>
+    <div class="note" id="note"></div>
+  </div>
+  <script>
+    const CACHE_KEY = 'kolyma_bus_cache_v1';
+    let data = { routes: [], note: '' };
+    let day = getMagadanDayType();
+    let scope = 'region'; let dir = 'from_city';
+
+    function getMagadanNow() {
+      const now = new Date();
+      const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
+      return new Date(utcMs + 11 * 3600000);
+    }
+    function getMagadanDayType() {
+      const d = getMagadanNow().getDay();
+      if (d === 0) return 'sunday';
+      if (d === 6) return 'saturday';
+      return 'weekday';
+    }
+    function toMinutes(hhmm) {
+      const [h, m] = hhmm.split(':').map(Number);
+      return h * 60 + m;
+    }
+    function formatDiff(mins) {
+      if (mins < 60) return `через ${mins} мин`;
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return `через ${h} ч ${m} мин`;
+    }
+    function render() {
+      const now = getMagadanNow();
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+      document.getElementById('clock').textContent =
+        `Магадан ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      document.querySelectorAll('#dayTabs button').forEach(b => b.classList.toggle('active', b.dataset.day === day));
+      document.querySelectorAll('#dirTabs button').forEach(b => b.classList.toggle('active', b.dataset.dir === dir));
+      const q = document.getElementById('search').value.trim().toLowerCase();
+      document.querySelectorAll('#scopeTabs button').forEach(b => b.classList.toggle('active', b.dataset.scope === scope));
+const filtered = data.routes.filter(r => (r.scope || 'region') === scope && `${r.number} ${r.title} ${r.stops}`.toLowerCase().includes(q));
+      const list = document.getElementById('list');
+      if (!filtered.length) {
+        list.innerHTML = '<div class="card">Ничего не нашлось. Попробуй другой посёлок или номер.</div>';
+        return;
+      }
+      list.innerHTML = filtered.map(r => {
+        const branch = r.directions[dir];
+        const times = branch[day] || [];
+        const nextIdx = times.findIndex(t => toMinutes(t) >= nowMins);
+        const nextText = nextIdx === -1
+          ? 'На сегодня рейсов больше нет'
+          : `Ближайший рейс: ${times[nextIdx]} (${formatDiff(toMinutes(times[nextIdx]) - nowMins)})`;
+        const chips = times.map((t, i) => {
+          const cls = i < nextIdx || nextIdx === -1 ? 'time past' : i === nextIdx ? 'time upcoming' : 'time';
+          return `<span class="${cls}">${t}</span>`;
+        }).join('');
+        return `
+          <div class="card">
+            <div class="head">
+              <span class="badge">№ ${r.number}</span>
+              <span class="title">${r.title}</span>
+              <span class="kind">${r.kind === 'minibus' ? 'маршрутка' : 'автобус'}</span>
+            </div>
+            <div class="stops">${branch.label} · ${r.stops}</div>
+            <div class="next">${nextText}</div>
+            <div class="times">${chips}</div>
+          </div>`;
+      }).join('');
+      document.getElementById('note').textContent = data.note || '';
+    }
+    async function loadData() {
+      const cached = localStorage.getItem(CACHE_KEY);
+      if (cached) { data = JSON.parse(cached); render(); }
+      try {
+        const res = await fetch('routes.json', { cache: 'no-store' });
+        if (res.ok) {
+          data = await res.json();
+          localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+          render();
+        }
+      } catch (_) {}
+    }
+    document.getElementById('search').addEventListener('input', render);
+    document.querySelectorAll('#dayTabs button').forEach(b => b.addEventListener('click', () => { day = b.dataset.day; render(); }));
+    document.querySelectorAll('#dirTabs button').forEach(b => b.addEventListener('click', () => { dir = b.dataset.dir; render(); }));
+    document.querySelectorAll('#scopeTabs button').forEach(b => b.addEventListener('click', () => { scope = b.dataset.scope; render(); }));
+loadData();
+    setInterval(render, 30000);
+  </script>
+</body>
+</html>
