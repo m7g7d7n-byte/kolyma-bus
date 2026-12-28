@@ -1,9 +1,11 @@
 {
   "hashes": {
-    "https://magadangorod.ru": "cfef0b54f10e558d9e72580b11d0545bef4e5bb6b6203c86bfe1c56416f2e207",
+    "https://magadangorod.ru": "424cd78db85d3dd35dfa38838fc13bd393f566913a752e1c1bcb8315ae3d78c6",
     "https://magadantown.ru": "3309149500c08a70c167bbddd547d88bba174bd842a5d7ad04b5d52d9d4bfd44"
   },
-  "changed_urls": [],
-  "last_check": "2026-12-28 07:25",
-  "message": "ошибка https://magadangorod.ru: <urlopen error timed out>"
+  "changed_urls": [
+    "https://magadangorod.ru"
+  ],
+  "last_check": "2026-12-29 07:30",
+  "message": "изменения на 1 стр."
 }
